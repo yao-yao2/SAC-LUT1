@@ -1,0 +1,36 @@
+                batchSize: 16                            	[default: 32]
+                       cd: xyzt                          
+                 cropSize: 48                            
+                    debug: False                         
+              displayStep: 100                           
+                       dw: 2                             
+                   expDir: /home/ubuntu/zhouxinyu/LUT/AutoLUT/models/chushicanshu/	[default: ]
+                   gpuNum: 1                             
+                 interval: 4                             
+                  isTrain: True                          	[default: None]
+       load_from_opt_file: False                         
+             load_lutName: chushicanshu                  	[default: LUT]
+                   logDir: ../logs                       
+                      lr0: 0.001                         
+                      lr1: 0.0001                        
+                    model: SPF_LUT_DFC                   	[default: SPF_LUT_net]
+                modelPath: /home/ubuntu/zhouxinyu/LUT/AutoLUT/models/chushicanshu/Model.pth	[default: None]
+                modelRoot: ../models                     
+                    modes: s                             	[default: sdy]
+                       nf: 64                            
+                       qf: 20                            
+              sample_size: 5                             	[default: 3]
+                 saveStep: 2000                          
+                    scale: 4                             
+                       si: 5                             
+                    sigma: 25                            
+                   stages: 2                             
+                startIter: 0                             
+                     task: sr                            
+                totalIter: 200000                        
+                 trainDir: /home/ubuntu/data/DIV2K/      	[default: /root/autodl-tmp/DIV2K/data/DIV2K/]
+                   valDir: /home/ubuntu/data/SRBenchmark/	[default: /root/autodl-tmp/DIV2K/data/SRBenchmark/]
+                  valStep: 2000                          
+                valoutDir: /home/ubuntu/zhouxinyu/LUT/AutoLUT/models/chushicanshu/val	[default: None]
+              weightDecay: 0                             
+                workerNum: 8                             
