@@ -1,6 +1,6 @@
-
 import os
-os.environ["CUDA_VISIBLE_DEVICES"]="1"
+
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 import sys
 
 print("Python script execution started...")
@@ -53,10 +53,11 @@ def get_input_tensor(opt):
     # Rearange input: [N, 4] -> [N, C=1, H=2, W=2]
     input_tensor = onebyfourth.unsqueeze(1).unsqueeze(
         1).reshape(-1, 1, 2, 2).float() / 255.0
-    
+
     print(f"Input tensor shape: {input_tensor.shape}")
     print(f"Total number of samples: {input_tensor.shape[0]}")
     return input_tensor
+
 
 def get_mode_input_tensor(input_tensor, mode):
     print(f"Applying input transformation for mode '{mode}'")
@@ -82,8 +83,8 @@ def get_mode_input_tensor(input_tensor, mode):
     print(f"Shape after transformation: {input_tensor.shape}")
     return input_tensor
 
+
 def compress_lut(opt, input_tensor, compression_method='pca'):
-   
     print(f"Compressing LUT (2D), window size: d={opt.dw}, method: {compression_method}")
     base = torch.arange(0, 257, 2 ** opt.interval)  # 0-256
     base[-1] -= 1
@@ -106,32 +107,26 @@ def compress_lut(opt, input_tensor, compression_method='pca'):
                 index_j[cnt] = j
                 ref2index[i, j - i] = cnt
                 cnt += 1
-    
+
     ref2index_path = os.path.join(opt.expDir, 'ref2index_{}{}i{}.npy'.format(opt.cd, opt.dw, opt.si))
     np.save(ref2index_path, ref2index)
     print(f"Saving ref2index to: {ref2index_path}")
-    
 
     if compression_method == 'pca':
         print("Applying PCA compression to input data")
 
         original_shape = input_tensor.shape
         flat_data = input_tensor.reshape(-1, 4).cpu().numpy()
-        
 
         pca = PCA(n_components=min(3, flat_data.shape[1]))
         scaler = StandardScaler()
-        
 
         scaled_data = scaler.fit_transform(flat_data)
-        
 
         pca_data = pca.fit_transform(scaled_data)
         reconstructed_data = pca.inverse_transform(pca_data)
-        
 
         reconstructed_data = scaler.inverse_transform(reconstructed_data)
-        
 
         reconstruction_error = np.mean((flat_data - reconstructed_data) ** 2)
         print(f"PCA reconstruction MSE: {reconstruction_error:.6f}")
@@ -139,20 +134,19 @@ def compress_lut(opt, input_tensor, compression_method='pca'):
         print(f"Total explained variance: {np.sum(pca.explained_variance_ratio_):.4f}")
 
         pca_model_path = os.path.join(opt.expDir, 'pca_model_2d.npz')
-        np.savez(pca_model_path, 
-                 components=pca.components_, 
+        np.savez(pca_model_path,
+                 components=pca.components_,
                  mean=pca.mean_,
                  explained_variance=pca.explained_variance_,
                  explained_variance_ratio=pca.explained_variance_ratio_,
                  scaler_mean=scaler.mean_,
                  scaler_scale=scaler.scale_)
         print(f"PCA model saved to: {pca_model_path}")
-        
 
         reconstructed_tensor = torch.from_numpy(reconstructed_data).float().to(input_tensor.device)
         reconstructed_tensor = reconstructed_tensor.reshape(original_shape)
         input_tensor = reconstructed_tensor
-    
+
     index_compress = index_i * L + index_j
     compressed_input_tensor = input_tensor[index_compress, ...].reshape(-1, 1, 2, 2)
     print(f"Compressed shape: {compressed_input_tensor.shape}")
@@ -161,7 +155,6 @@ def compress_lut(opt, input_tensor, compression_method='pca'):
 
 
 def compress_lut_xyz(opt, input_tensor, compression_method='pca'):
-    
     print(f"Compressing LUT (3D), window size: d={opt.dw}, method: {compression_method}")
     base = torch.arange(0, 257, 2 ** opt.interval)  # 0-256
     base[-1] -= 1
@@ -186,55 +179,47 @@ def compress_lut_xyz(opt, input_tensor, compression_method='pca'):
                     ref_z.append(z)
                     ref2index[x, y - x, z - x] = cnt
                     cnt += 1
-    
+
     print(f"3D compression: Found {cnt} valid points")
     ref2index_path = os.path.join(opt.expDir, 'ref2index_{}{}i{}.npy'.format(opt.cd, opt.dw, opt.si))
     np.save(ref2index_path, ref2index)
     print(f"Saving ref2index to: {ref2index_path}")
-    
-    
+
     if compression_method == 'pca':
         print("Applying PCA compression to input data")
-        
+
         original_shape = input_tensor.shape
         flat_data = input_tensor.reshape(-1, 4).cpu().numpy()
-        
-        
+
         pca = PCA(n_components=min(3, flat_data.shape[1]))
         scaler = StandardScaler()
-        
-        
+
         scaled_data = scaler.fit_transform(flat_data)
-        
-       
+
         pca_data = pca.fit_transform(scaled_data)
         reconstructed_data = pca.inverse_transform(pca_data)
-        
-     
+
         reconstructed_data = scaler.inverse_transform(reconstructed_data)
-        
-       
+
         reconstruction_error = np.mean((flat_data - reconstructed_data) ** 2)
         print(f"PCA reconstruction MSE: {reconstruction_error:.6f}")
         print(f"Explained variance ratio: {pca.explained_variance_ratio_}")
         print(f"Total explained variance: {np.sum(pca.explained_variance_ratio_):.4f}")
-        
-        
+
         pca_model_path = os.path.join(opt.expDir, 'pca_model_3d.npz')
-        np.savez(pca_model_path, 
-                 components=pca.components_, 
+        np.savez(pca_model_path,
+                 components=pca.components_,
                  mean=pca.mean_,
                  explained_variance=pca.explained_variance_,
                  explained_variance_ratio=pca.explained_variance_ratio_,
                  scaler_mean=scaler.mean_,
                  scaler_scale=scaler.scale_)
         print(f"PCA model saved to: {pca_model_path}")
-        
-   
+
         reconstructed_tensor = torch.from_numpy(reconstructed_data).float().to(input_tensor.device)
         reconstructed_tensor = reconstructed_tensor.reshape(original_shape)
         input_tensor = reconstructed_tensor
-    
+
     ref_x = torch.Tensor(ref_x).type(torch.int64)
     ref_y = torch.Tensor(ref_y).type(torch.int64)
     ref_z = torch.Tensor(ref_z).type(torch.int64)
@@ -245,8 +230,8 @@ def compress_lut_xyz(opt, input_tensor, compression_method='pca'):
     print(f"Compression ratio: {input_tensor.shape[0] / compressed_input_tensor.shape[0]:.2f}x")
     return compressed_input_tensor
 
+
 def compress_lut_xyzt(opt, input_tensor, compression_method='pca'):
-    
     print(f"Compressing LUT (4D), window size: d={opt.dw}, method: {compression_method}")
     base = torch.arange(0, 257, 2 ** opt.interval)  # 0-256
     base[-1] -= 1
@@ -274,55 +259,47 @@ def compress_lut_xyzt(opt, input_tensor, compression_method='pca'):
                         ref_t.append(t)
                         ref2index[x, y - x, z - x, t - x] = cnt
                         cnt += 1
-    
+
     print(f"4D compression: Found {cnt} valid points")
     ref2index_path = os.path.join(opt.expDir, 'ref2index_{}{}i{}.npy'.format(opt.cd, opt.dw, opt.si))
     np.save(ref2index_path, ref2index)
     print(f"Saving ref2index to: {ref2index_path}")
-    
-   
+
     if compression_method == 'pca':
         print("Applying PCA compression to input data")
-        
+
         original_shape = input_tensor.shape
         flat_data = input_tensor.reshape(-1, 4).cpu().numpy()
-        
-       
+
         pca = PCA(n_components=min(3, flat_data.shape[1]))
         scaler = StandardScaler()
-        
-        
+
         scaled_data = scaler.fit_transform(flat_data)
-        
-        
+
         pca_data = pca.fit_transform(scaled_data)
         reconstructed_data = pca.inverse_transform(pca_data)
-        
-        
+
         reconstructed_data = scaler.inverse_transform(reconstructed_data)
-        
-       
+
         reconstruction_error = np.mean((flat_data - reconstructed_data) ** 2)
         print(f"PCA reconstruction MSE: {reconstruction_error:.6f}")
         print(f"Explained variance ratio: {pca.explained_variance_ratio_}")
         print(f"Total explained variance: {np.sum(pca.explained_variance_ratio_):.4f}")
-        
-        
+
         pca_model_path = os.path.join(opt.expDir, 'pca_model_4d.npz')
-        np.savez(pca_model_path, 
-                 components=pca.components_, 
+        np.savez(pca_model_path,
+                 components=pca.components_,
                  mean=pca.mean_,
                  explained_variance=pca.explained_variance_,
                  explained_variance_ratio=pca.explained_variance_ratio_,
                  scaler_mean=scaler.mean_,
                  scaler_scale=scaler.scale_)
         print(f"PCA model saved to: {pca_model_path}")
-        
-       
+
         reconstructed_tensor = torch.from_numpy(reconstructed_data).float().to(input_tensor.device)
         reconstructed_tensor = reconstructed_tensor.reshape(original_shape)
         input_tensor = reconstructed_tensor
-    
+
     ref_x = torch.Tensor(ref_x).type(torch.int64)
     ref_y = torch.Tensor(ref_y).type(torch.int64)
     ref_z = torch.Tensor(ref_z).type(torch.int64)
@@ -336,7 +313,6 @@ def compress_lut_xyzt(opt, input_tensor, compression_method='pca'):
 
 
 def compress_lut_larger_interval(opt, input_tensor):
-   
     print(f"Compressing LUT with larger interval, si={opt.si}")
     base = torch.arange(0, 257, 2 ** opt.interval)  # 0-256
     base[-1] -= 1
@@ -344,26 +320,26 @@ def compress_lut_larger_interval(opt, input_tensor):
     print(f"Original shape: {input_tensor.shape}")
     input_tensor = input_tensor.reshape(L, L, L, L, 1, 2, 2)
 
-    if opt.si==5:
+    if opt.si == 5:
         k = 2
-    elif opt.si==6:
+    elif opt.si == 6:
         k = 4
-    elif opt.si==7:
+    elif opt.si == 7:
         k = 8
     else:
         raise ValueError(f"Unsupported si value: {opt.si}")
-    
+
     print(f"Using downsampling factor k={k}")
     compressed_input_tensor = input_tensor[::k, ::k, ::k, ::k, ...].reshape(-1, 1, 2, 2)
     print(f"Compressed shape: {compressed_input_tensor.shape}")
-    print(f"Compression ratio: {L**4 / compressed_input_tensor.shape[0]:.2f}x")
+    print(f"Compression ratio: {L ** 4 / compressed_input_tensor.shape[0]:.2f}x")
     return compressed_input_tensor
 
 
 def save_lut(input_tensor, lut_path, s, mode, model_G):
     print(f"Starting to save LUT: {lut_path}")
     print(f"Input shape: {input_tensor.shape}, Stage: {s}, Mode: {mode}")
-    
+
     # Split input to not over GPU memory
     B = input_tensor.size(0) // 100
     if B == 0:
@@ -371,7 +347,7 @@ def save_lut(input_tensor, lut_path, s, mode, model_G):
         print(f"Small data volume, using single batch size: {B}")
     else:
         print(f"Batch processing, batch size: {B}, total 100 batches")
-    
+
     outputs = []
 
     # Extract input-output pairs
@@ -384,9 +360,9 @@ def save_lut(input_tensor, lut_path, s, mode, model_G):
                     continue
             else:
                 batch_input = input_tensor[b * B:(b + 1) * B]
-            
+
             if b % 20 == 0:
-                print(f"  Processing batch {b+1}/100, shape: {batch_input.shape}")
+                print(f"  Processing batch {b + 1}/100, shape: {batch_input.shape}")
 
             batch_output = getattr(model_G, "s{}_{}".format(str(s + 1), mode))(batch_input)
 
@@ -405,7 +381,7 @@ def compress_SPFLUT(opt):
     def save_SPFLUT_DFC(x, lut_path, module):
         print(f"  SPF-LUT DFC saving: {lut_path}")
         print(f"    Input shape: {x.shape}")
-        
+
         # Split input to not over GPU memory
         B = x.size(0) // 100
         if B == 0:
@@ -413,11 +389,11 @@ def compress_SPFLUT(opt):
             print(f"    Small data volume, using single batch size: {B}")
         else:
             print(f"    Batch processing, batch size: {B}, total 100 batches")
-        
+
         outputs = []
 
         if isinstance(module, MuLUTConv):
-            module=module.model
+            module = module.model
 
         # Extract input-output pairs
         with torch.no_grad():
@@ -429,9 +405,9 @@ def compress_SPFLUT(opt):
                         continue
                 else:
                     batch_input = x[b * B:(b + 1) * B]
-                
+
                 if b % 20 == 0:
-                    print(f"    Processing batch {b+1}/100, shape: {batch_input.shape}")
+                    print(f"    Processing batch {b + 1}/100, shape: {batch_input.shape}")
 
                 batch_output = module(batch_input, prev_x=None)
 
@@ -446,13 +422,13 @@ def compress_SPFLUT(opt):
 
     def save_sampler_and_res(module, stage, mode, channel=0):
         print(f"  Saving Sampler and Residual - Stage {stage}, Channel {channel}, Mode {mode}")
-        
+
         # Assuming the module to process is module.sampler. If module is the attention module itself, change the next line to sampler_module = module
         if hasattr(module, 'sampler'):
-            sampler_module = module.sampler 
+            sampler_module = module.sampler
         else:
             sampler_module = module  # Try using module itself
-        
+
         # Initialize weights variable
         weights = None
 
@@ -477,7 +453,7 @@ def compress_SPFLUT(opt):
             if ci_module.bias is not None:
                 all_weights.append(ci_module.bias.detach().cpu().numpy().flatten())
             print(f"    Collected weights/bias from channel_interaction")
-            
+
             # Concatenate all collected weights into one large array
             if all_weights:
                 weights = np.concatenate(all_weights)
@@ -485,15 +461,16 @@ def compress_SPFLUT(opt):
             else:
                 raise ValueError("Error: No weights found in SpatialAttentionWithChannelInteraction for saving!")
 
-      
+
         elif hasattr(sampler_module, 'sampler') and hasattr(sampler_module.sampler, 'weight'):
             # This is the original AutoSample logic, e.g.: weights = AutoSample_instance.sampler.weight...
             weights = sampler_module.sampler.weight.detach().cpu().numpy()
             print(f"Collected traditional sampler weights shape: {weights.shape}")
-            
+
         else:
             # Raise error if module type is unknown or does not contain a Sampler
-            raise AttributeError(f"Module {sampler_module.__class__.__name__} has no expected sampler attribute for saving!")
+            raise AttributeError(
+                f"Module {sampler_module.__class__.__name__} has no expected sampler attribute for saving!")
 
         # Save Sampler Weights
         sampler_path = os.path.join(opt.expDir, 'sampler_s{}c{}_{}.npy'.format(stage, channel, mode))
@@ -524,7 +501,7 @@ def compress_SPFLUT(opt):
     print("=" * 70)
     print("Starting to compress SPF-LUT Network")
     print("=" * 70)
-    
+
     modes = [i for i in opt.modes]
     stages = opt.stages
     print(f"Modes: {modes}, Number of stages: {stages}")
@@ -543,14 +520,14 @@ def compress_SPFLUT(opt):
 
     input_tensor = get_input_tensor(opt)
     print(f"Total input tensor size: {input_tensor.shape}")
-    
+
     compression_method = getattr(opt, 'compression_method', 'pca')
     print(f"Using compression method: {compression_method}")
-    
+
     for mode in modes:
         print(f"\nProcessing mode: {mode}")
         print("-" * 50)
-        
+
         if opt.cd == 'xyzt':
             print("Using 4D compression (xyzt)")
             input_tensor_c1 = compress_lut_xyzt(opt, input_tensor, compression_method)
@@ -562,9 +539,9 @@ def compress_SPFLUT(opt):
             input_tensor_c1 = compress_lut(opt, input_tensor, compression_method)
         else:
             raise ValueError(f"Unsupported compression dimension: {opt.cd}")
-        
+
         print(f"Compression method 1 complete, shape: {input_tensor_c1.shape}")
-        
+
         input_tensor_c2 = compress_lut_larger_interval(opt, input_tensor)
         print(f"Compression method 2 complete, shape: {input_tensor_c2.shape}")
 
@@ -604,19 +581,19 @@ def compress_SPFLUT(opt):
         for c in range(4):
             print(f"  Channel {c}")
             module = model_G.upblock.module_dict['DepthwiseBlock{}_{}'.format(c, mode)]
-            lut_path = os.path.join(opt.expDir, '{}_s{}c{}_{}_compress1.npy'.format(opt.lutName, 6,c, mode))
+            lut_path = os.path.join(opt.expDir, '{}_s{}c{}_{}_compress1.npy'.format(opt.lutName, 6, c, mode))
             save_SPFLUT_DFC(input_tensor_c1, lut_path, module)
-            lut_path = os.path.join(opt.expDir, '{}_s{}c{}_{}_compress2.npy'.format(opt.lutName, 6,c, mode))
+            lut_path = os.path.join(opt.expDir, '{}_s{}c{}_{}_compress2.npy'.format(opt.lutName, 6, c, mode))
             save_SPFLUT_DFC(input_tensor_c2, lut_path, module)
             save_sampler_and_res(module, 6, mode, c)
 
     print(f"\nProcessing conv5 (Channel Convolution)")
-    input_tensor = input_tensor.reshape((-1,4,1,1))
+    input_tensor = input_tensor.reshape((-1, 4, 1, 1))
     print(f"Reshaped input shape: {input_tensor.shape}")
     module = model_G.ChannelConv
     lut_path = os.path.join(opt.expDir, '{}_s{}_channel.npy'.format(opt.lutName, 5))
     save_SPFLUT_DFC(input_tensor, lut_path, module)
-    
+
     print("\n" + "=" * 70)
     print("SPF-LUT Network Compression Complete!")
     print("=" * 70)
@@ -626,7 +603,7 @@ def compress_MuLUT(opt):
     print("=" * 70)
     print("Starting to compress MuLUT Network")
     print("=" * 70)
-    
+
     modes = [i for i in opt.modes]
     stages = opt.stages
     print(f"Modes: {modes}, Number of stages: {stages}")
@@ -654,7 +631,7 @@ def compress_MuLUT(opt):
         for mode in modes:
             print(f"  Mode: {mode}")
             input_tensor = get_input_tensor(opt)
-            
+
             if opt.cd == 'xyzt':
                 print("    Using 4D compression (xyzt)")
                 input_tensor_c1 = compress_lut_xyzt(opt, input_tensor, compression_method)
@@ -692,13 +669,13 @@ if __name__ == "__main__":
         print("=" * 80)
         print("LUT Compression Script Started")
         print("=" * 80)
-        
+
         opt_inst = TestOptions()
         opt = opt_inst.parse()
-        
+
         if not hasattr(opt, 'compression_method'):
-            opt.compression_method = 'pca' 
-        
+            opt.compression_method = 'pca'
+
         print(f"\nConfiguration Parameters:")
         print(f"  Model Type: {opt.model}")
         print(f"  Experiment Directory: {opt.expDir}")
@@ -714,7 +691,7 @@ if __name__ == "__main__":
         print(f"  Sample Size: {opt.sample_size}")
         print(f"  LUT Name: {opt.lutName}")
         print(f"  Compression Method: {opt.compression_method}")
-        
+
         # CUDA Information
         print(f"\nCUDA Available: {torch.cuda.is_available()}")
         if torch.cuda.is_available():
@@ -722,7 +699,7 @@ if __name__ == "__main__":
             print(f"Current GPU: {torch.cuda.current_device()}")
             print(f"GPU Name: {torch.cuda.get_device_name(0)}")
             print(f"CUDA Version: {torch.version.cuda}")
-        
+
         # Checking model file existence
         model_path = os.path.join(opt.expDir, 'Model_{:06d}.pth'.format(opt.loadIter))
         print(f"\nChecking model file: {model_path}")
@@ -736,7 +713,7 @@ if __name__ == "__main__":
             print(f"    Experiment Directory: {opt.expDir}")
             print(f"    File Name: Model_{opt.loadIter:06d}.pth")
             exit(1)
-        
+
         # Checking output directory existence
         if not os.path.exists(opt.expDir):
             print(f"? Output directory does not exist: {opt.expDir}")
@@ -745,37 +722,38 @@ if __name__ == "__main__":
             print(f"  ? Directory created successfully: {opt.expDir}")
         else:
             print(f"? Output directory exists: {opt.expDir}")
-        
+
         print("\n" + "=" * 80)
         print("Starting compression process...")
         print("=" * 80)
-        
+
         start_time = torch.cuda.Event(enable_timing=True)
         end_time = torch.cuda.Event(enable_timing=True)
-        
+
         if torch.cuda.is_available():
             start_time.record()
-        
+
         if opt.model == 'SPF_LUT_net':
             compress_SPFLUT(opt)
         elif opt.model == 'BaseSRNets':
             compress_MuLUT(opt)
         else:
             raise ValueError(f"Unsupported model type: {opt.model}")
-        
+
         if torch.cuda.is_available():
             end_time.record()
             torch.cuda.synchronize()
             elapsed_time = start_time.elapsed_time(end_time) / 1000.0  # convert to seconds
             print(f"\nTotal running time: {elapsed_time:.2f} seconds")
-        
+
         print("\n" + "=" * 80)
         print("LUT Compression Script Execution Complete!")
         print("=" * 80)
-        
+
     except Exception as e:
         print(f"\n? An error occurred: {str(e)}")
         import traceback
+
         traceback.print_exc()
         print("\n" + "=" * 80)
         print("Script execution failed!")
