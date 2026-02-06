@@ -1,10 +1,13 @@
 import os
-os.environ["CUDA_VISIBLE_DEVICES"]="1"
+
+os.environ["CUDA_VISIBLE_DEVICES"] = "1"
 
 import logging
 import math
 import sys
 import time
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np
 import torch
@@ -24,10 +27,7 @@ torch.backends.cudnn.benchmark = True
 
 
 def valid_steps(model_G, valid, opt, iter, quick=False):
-    if opt.debug or quick:
-        datasets = ['Set5', 'Set14']
-    else:
-        datasets = ['Set5', 'Set14', 'Urban100', 'B100', 'Manga109']
+    datasets = ['Set5', 'Set14', 'Urban100', 'B100', 'Manga109']
 
     with torch.no_grad():
         model_G.eval()
@@ -64,8 +64,8 @@ def valid_steps(model_G, valid, opt, iter, quick=False):
                     os.path.join(result_path, '{}_lutft.png'.format(key.split('_')[-1])))
 
             logger.info('Iter {} | Dataset {} | AVG PSNR: {:02f}, AVG: SSIM: {:04f}'.format(iter, datasets[i],
-                    np.mean(np.asarray(psnrs)),
-                    np.mean(np.asarray(ssims))))
+                                                                                            np.mean(np.asarray(psnrs)),
+                                                                                            np.mean(np.asarray(ssims))))
 
 
 if __name__ == "__main__":
@@ -81,21 +81,23 @@ if __name__ == "__main__":
     print(f"  opt.cd: {opt.cd}")
     print(f"  opt.dw: {opt.dw}")
     print(f"  opt.si: {opt.si}")
-    
+
     modes = [i for i in opt.modes]
     stages = opt.stages
-    
+
     print(f"  Mode List: {modes}")
     print(f"  stages: {stages}")
-    
+
     model = getattr(Model, opt.model)
-    
+
     print(f"  model: {model}")
     print(f"  Create a model instance...")
-    
-    model_G = model(lut_folder=opt.expDir, modes=modes, stages=stages, lutName=opt.load_lutName, upscale=opt.scale, interval=opt.interval,
-                    compressed_dimensions=opt.cd, diagonal_width=opt.dw, sampling_interval=opt.si, sample_size=opt.sample_size, phase='not train').cuda()
-    
+
+    model_G = model(lut_folder=opt.expDir, modes=modes, stages=stages, lutName=opt.load_lutName, upscale=opt.scale,
+                    interval=opt.interval,
+                    compressed_dimensions=opt.cd, diagonal_width=opt.dw, sampling_interval=opt.si,
+                    sample_size=opt.sample_size, phase='not train').cuda()
+
     print(f"  Model creation completed")
     print(f" 3_finetune_compress_lut.py Initialization complete \n")
 
@@ -114,22 +116,19 @@ if __name__ == "__main__":
 
     # Load saved params
     if opt.startIter > 0:
-        lm = torch.load(
-            os.path.join(
-                opt.expDir,
-                'ft_lut',
-                'lutft_{:06d}.pth'.format(opt.startIter)
-            )
-        )
+
+        model_path = os.path.join(opt.expDir, 'ft_lut', 'lutft_{:06d}.pth'.format(opt.startIter))
+        if torch.__version__ >= '2.1.0':
+            lm = torch.load(model_path, weights_only=False)
+        else:
+            lm = torch.load(model_path)
         model_G.load_state_dict(lm, strict=True)
 
-        lm = torch.load(
-            os.path.join(
-                opt.expDir,
-                "ft_lut",
-                'lutft_opt_{:06d}.pth'.format(opt.startIter)
-            )
-        )
+        opt_path = os.path.join(opt.expDir, "ft_lut", 'lutft_opt_{:06d}.pth'.format(opt.startIter))
+        if torch.__version__ >= '2.1.0':
+            lm = torch.load(opt_path, weights_only=False)
+        else:
+            lm = torch.load(opt_path)
         opt_G.load_state_dict(lm.state_dict())
 
     # Training dataset
@@ -145,6 +144,7 @@ if __name__ == "__main__":
     accum_samples = 0
     i = opt.startIter
     # best_sum = 0
+
     for i in range(opt.startIter + 1, opt.totalIter + 1):
         model_G.train()
 
@@ -180,7 +180,6 @@ if __name__ == "__main__":
             dT = 0.
             rT = 0.
 
-
         # Save
         if i % opt.saveStep == 0:
             Path(os.path.join(opt.expDir, 'ft_lut')).mkdir(parents=True, exist_ok=True)
@@ -189,14 +188,12 @@ if __name__ == "__main__":
             logger.info(f"Iter: {i} Saved")
 
         # Validation
-        if (i % opt.valStep == 0) or (i == 1):
+        if i % opt.valStep == 0 and i > 1:
             # Validation during multi GPU training
             if opt.gpuNum > 1:
-                psnr_list = valid_steps(model_G.module, valid, opt, i, quick=i==1)
+                psnr_list = valid_steps(model_G.module, valid, opt, i, quick=False)  # quick=False
             else:
-                psnr_list = valid_steps(model_G, valid, opt, i, quick=i==1)
-
-
+                psnr_list = valid_steps(model_G, valid, opt, i, quick=False)  # quick=False
 
     # Save finetuned LUTs
     if opt.model in ['SPF_LUT_DFC', 'SPF_LUT']:
@@ -208,12 +205,20 @@ if __name__ == "__main__":
         for s in range(stages):
             stage = s + 1
             for mode in modes:
-                ft_lut_path = os.path.join(opt.expDir,"LUT_ft_x{}_{}bit_int8_s{}_{}_compress1.npy".format(opt.scale, opt.interval, str(stage),mode))
-                lut_weight = np.round(np.clip(getattr(model_G, "weight_s{}_{}_compress1".format(str(s+1), mode)).cpu().detach().numpy(), -1, 1) * 127).astype(np.int8)
+                ft_lut_path = os.path.join(opt.expDir,
+                                           "LUT_ft_x{}_{}bit_int8_s{}_{}_compress1.npy".format(opt.scale, opt.interval,
+                                                                                               str(stage), mode))
+                lut_weight = np.round(
+                    np.clip(getattr(model_G, "weight_s{}_{}_compress1".format(str(s + 1), mode)).cpu().detach().numpy(),
+                            -1, 1) * 127).astype(np.int8)
                 np.save(ft_lut_path, lut_weight)
 
-                ft_lut_path = os.path.join(opt.expDir,"LUT_ft_x{}_{}bit_int8_s{}_{}_compress2.npy".format(opt.scale, opt.interval,str(stage),mode))
-                lut_weight = np.round(np.clip(getattr(model_G, "weight_s{}_{}_compress2".format(str(s + 1), mode)).cpu().detach().numpy(), -1,1) * 127).astype(np.int8)
+                ft_lut_path = os.path.join(opt.expDir,
+                                           "LUT_ft_x{}_{}bit_int8_s{}_{}_compress2.npy".format(opt.scale, opt.interval,
+                                                                                               str(stage), mode))
+                lut_weight = np.round(
+                    np.clip(getattr(model_G, "weight_s{}_{}_compress2".format(str(s + 1), mode)).cpu().detach().numpy(),
+                            -1, 1) * 127).astype(np.int8)
                 np.save(ft_lut_path, lut_weight)
 
     logger.info("Finetuned LUT saved to {}".format(opt.expDir))

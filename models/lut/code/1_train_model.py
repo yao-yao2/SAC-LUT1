@@ -3,7 +3,6 @@ os.environ["CUDA_VISIBLE_DEVICES"]="1"
 
 import logging
 import math
-import os
 import sys
 import time
 
